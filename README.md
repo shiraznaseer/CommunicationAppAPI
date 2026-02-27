@@ -1,6 +1,6 @@
-# Communicator - Simple Chat Application
+# Communicator - Backend API
 
-A minimal real-time chat application built with **ASP.NET Core Web API** (backend) and **React** (frontend), demonstrating clean architecture and logical design principles.
+A minimal real-time chat backend built with **ASP.NET Core Web API**, demonstrating clean architecture and logical design principles.
 
 ## 🎯 Project Overview
 
@@ -20,39 +20,54 @@ This is a **demo application** designed for clarity and learning, not production
 - **Authentication**: JWT tokens
 - **Storage**: In-memory (ConcurrentDictionary, ConcurrentBag)
 
-### Frontend (React)
-- **Framework**: React 19 with Vite
-- **Routing**: React Router
-- **HTTP Client**: Axios
-- **Real-time**: SignalR Client (@microsoft/signalr)
-
 ### Project Structure
 
 ```
-communication App/
-├── Backend/
-│   ├── Communicator.Api/              # API (Controllers, SignalR Hub, Program.cs)
-│   ├── Communicator.Application/      # Application layer (Contracts, DTOs)
-│   ├── Communicator.Domain/           # Domain layer (Entities)
-│   ├── Communicator.Infrastructure/   # Infrastructure (in-memory stores, JWT)
-│   └── Communicator.sln
-│
-└── Frontend/
-    └── communicator-client/           # React app
-        ├── src/
-        │   ├── components/
-        │   ├── pages/
-        │   └── services/
-        └── package.json
+Communicator.Api/              # API (Controllers, SignalR Hub, Program.cs)
+Communicator.Application/      # Application layer (Contracts, DTOs)
+Communicator.Domain/           # Domain layer (Entities)
+Communicator.Infrastructure/   # Infrastructure (in-memory stores, JWT)
+Communicator.sln
 ```
+
+### Backend API Structure (What Lives Where)
+
+#### `Communicator.Api`
+- **Controllers**
+  - `Controllers/AuthController.cs`
+  - `Controllers/UsersController.cs`
+- **SignalR**
+  - `Hubs/ChatHub.cs`
+- **Composition Root / Hosting**
+  - `Program.cs` (DI, JWT auth, CORS, Swagger, hub mapping)
+- **Configuration**
+  - `appsettings.json`, `appsettings.Development.json`
+
+#### `Communicator.Application`
+- **Contracts** (interfaces used by the API and implemented by Infrastructure)
+  - `Contracts/IUserStore.cs`
+  - `Contracts/IMessageStore.cs`
+  - `Contracts/IJwtService.cs`
+- **Models** (request/response DTOs)
+  - `Models/RegisterRequest.cs`, `Models/LoginRequest.cs`
+  - `Models/AuthResponse.cs`, `Models/UserDto.cs`
+
+#### `Communicator.Domain`
+- **Entities**
+  - `Entities/User.cs`
+  - `Entities/Message.cs`
+
+#### `Communicator.Infrastructure`
+- **Services** (in-memory stores + JWT service)
+  - `Services/UserStore.cs`
+  - `Services/MessageStore.cs`
+  - `Services/JwtService.cs`
 
 ## 🔑 Key Features Explained
 
 ### 1. **JWT Authentication**
 - Users register/login via REST API
 - Server returns JWT token containing `userId` and `username`
-- Token stored in `localStorage` (demo only - see security notes)
-- Axios interceptor automatically adds token to all requests
 - SignalR receives token via query string for WebSocket authentication
 
 ### 2. **In-Memory Storage**
@@ -88,11 +103,6 @@ communication App/
    - Message delivered instantly via SignalR
    - `IsDelivered = true`
 
-**Frontend Offline Queue:**
-- If SignalR disconnected, messages queued in memory
-- Auto-reconnect with exponential backoff (0s, 2s, 10s, 30s)
-- Queued messages sent after reconnection
-
 ### 4. **SignalR Hub Design**
 
 **Connection Mapping:**
@@ -117,14 +127,12 @@ If offline: Store for later delivery
 
 ### Prerequisites
 - .NET 8 SDK
-- Node.js 18+ and npm
 
 ### Step 1: Run Backend
 
 ```bash
-cd "Backend/Communicator.Api"
-dotnet restore
-dotnet run
+dotnet restore .\Communicator.sln
+dotnet run --project .\Communicator.Api\Communicator.Api.csproj
 ```
 
 Backend runs at:
@@ -137,34 +145,17 @@ API Endpoints:
 - `GET /api/users` - Get all users (authenticated)
 - SignalR Hub: `https://localhost:5001/hubs/chat`
 
-### Step 2: Run Frontend
+### Test the API
 
-```bash
-cd "Frontend/communicator-client"
-npm install
-npm run dev
-```
+You can test using:
+- Swagger UI (enabled by default when the API starts)
+- Postman / Insomnia
 
-Frontend runs at: **http://localhost:5173**
-
-### Step 3: Test the Application
-
-1. **Register Users:**
-   - Open http://localhost:5173
-   - Register user "Alice"
-   - Open incognito/another browser
-   - Register user "Bob"
-
-2. **Test Real-time Messaging:**
-   - Alice selects Bob from user list
-   - Alice sends message to Bob
-   - Bob sees message instantly
-
-3. **Test Offline Messages:**
-   - Close Bob's browser (disconnect)
-   - Alice sends messages to Bob
-   - Bob reconnects
-   - Bob receives all offline messages automatically
+Typical flow:
+1. Call `POST /api/auth/register`
+2. Call `POST /api/auth/login` and copy the JWT
+3. Call `GET /api/users` with `Authorization: Bearer {token}`
+4. Connect to SignalR hub at `/hubs/chat` using the same JWT via `access_token` query string
 
 ## 🔒 Security Simplifications (DEMO ONLY)
 
@@ -176,7 +167,7 @@ This application makes several security simplifications for clarity:
 |---------|-------------------|--------------------------|
 | **Passwords** | Plain text storage | Hash with BCrypt/PBKDF2 + salt |
 | **JWT Secret** | Simple string in code | Strong key in secure config (Azure Key Vault, etc.) |
-| **Token Storage** | localStorage | httpOnly cookies or secure token storage |
+| **Token Storage** | Client-managed storage | httpOnly cookies or secure token storage |
 | **Token Lifetime** | 24 hours | 15 minutes + refresh tokens |
 | **CORS** | Allow all origins | Specific allowed origins only |
 | **Data Persistence** | In-memory (lost on restart) | Database (SQL Server, PostgreSQL, etc.) |
@@ -219,10 +210,8 @@ This application makes several security simplifications for clarity:
 ### Test 3: Reconnection
 1. Both users chatting
 2. Disconnect internet briefly
-3. Connection status shows "Reconnecting..."
-4. Internet restored
-5. Connection status shows "Connected"
-6. Messages sent during disconnect are delivered
+3. Internet restored
+4. Messages sent during disconnect are delivered
 
 ### Test 4: Multiple Conversations
 1. Register 3+ users
@@ -238,13 +227,6 @@ This application makes several security simplifications for clarity:
 - **JWT Bearer Authentication** - Token-based auth
 - **System.Collections.Concurrent** - Thread-safe collections
 
-### Frontend
-- **React 19** - UI library
-- **Vite** - Build tool and dev server
-- **React Router 6** - Client-side routing
-- **Axios** - HTTP client
-- **@microsoft/signalr** - SignalR client library
-
 ## 📚 Learning Points
 
 ### Backend Concepts
@@ -255,15 +237,6 @@ This application makes several security simplifications for clarity:
 - ✅ Thread-safe in-memory storage
 - ✅ CORS configuration
 - ✅ Middleware pipeline
-
-### Frontend Concepts
-- ✅ React hooks (useState, useEffect, useRef)
-- ✅ Protected routes
-- ✅ Axios interceptors
-- ✅ SignalR client integration
-- ✅ Real-time event handling
-- ✅ Connection state management
-- ✅ Message queuing for offline scenarios
 
 ## 🐛 Known Limitations
 
@@ -282,20 +255,15 @@ This application makes several security simplifications for clarity:
 - Check port 5000 is not in use
 - Run `dotnet restore` to restore packages
 
-### Frontend won't start
-- Ensure Node.js 18+ is installed: `node --version`
-- Delete `node_modules` and run `npm install` again
-- Check port 5173 is not in use
-
 ### SignalR connection fails
 - Verify backend is running on http://localhost:5000
-- Check browser console for CORS errors
-- Ensure JWT token is valid (check localStorage)
+- Check client logs for CORS/auth errors
+- Ensure JWT token is valid
 
 ### Messages not delivering
-- Check SignalR connection status (top of chat window)
+- Check the SignalR client connection state
 - Verify both users are registered and logged in
-- Check browser console for errors
+- Check client logs for errors
 
 ## 📖 Code Documentation
 
@@ -330,4 +298,4 @@ This is a learning project. Feel free to fork and experiment!
 
 ---
 
-**Built with ❤️ for learning and clarity**
+**Built for learning and clarity**
